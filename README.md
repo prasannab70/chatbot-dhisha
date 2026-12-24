@@ -1,356 +1,209 @@
-# Disha — AI Receptionist for DhishaAI Complete Analytics
+# Dhisha API
 
-Disha is the AI receptionist for **DhishaAI Complete Analytics**. She answers the website chat, WhatsApp and
-phone calls on **+91 80655 39797**, books demo classes and counselling, sends brochures, calls people back, and
-stores every conversation and lead in MySQL for the admin side. One backend serves every channel. Company facts
-come from dhishaai.com itself and refresh automatically; courses and fees come from one editable file.
+The backend of Dhisha, DhishaAI's AI receptionist: one FastAPI service that answers the website chat, WhatsApp,
+phone calls and the "Talk to Dhisha AI" voice page (both through LiveKit), books demos and counselling, schedules and
+places call backs, and stores everything in MySQL. Company facts come from dhishaai.com itself (read automatically);
+every lead and booking is also pushed into the DhishaAI Admin Portal as an enquiry.
 
 ```
-dhishaai.com (WordPress / PHP page)   ──> POST /web/chat, GET /web/messages ┐
-WhatsApp +91 80655 39797 (Meta Cloud API) ──> /webhooks/whatsapp           ├─> Disha API (FastAPI, Python)
-Phone +91 80655 39797 (Plivo SIP trunk -> LiveKit India) ─┐                 │        │
-"Talk to Disha AI" page (/disha/, WebRTC -> LiveKit)      ─┴─> voice worker ┘        ├─> MySQL (on the LMS server: `disha` database)
-                                                                                      └─> DhishaAI Admin Portal (enquiries, follow-ups)
+Website chat (dhishaai.com PHP -> POST /web/chat, GET /web/messages) ─┐
+WhatsApp +91 80655 39797 (Meta Cloud API)                              ├─>  Dhisha API  ─>  MySQL `disha` database (same server as the LMS)
+Phone +91 80655 39797 (Plivo SIP trunk -> LiveKit India -> worker)     │        │
+"Talk to Dhisha AI" page (/disha/, LiveKit WebRTC)                     ─┘        └─>  Admin Portal (enquiries, follow-ups)
 ```
 
-The website only needs the two HTTP calls. The Python service (API + voice worker) runs on the LMS server next to the
-admin portal and shares its MySQL; WhatsApp and phone traffic reach the same service.
+The service runs on the LMS server (API + voice worker as two systemd services, folder `/opt/dhisha/dhisha-api`) and
+shares its MySQL; the website only makes the two HTTP calls.
 
----
+**For the PHP front end and the admin side:** `docs/api-for-frontend-and-admin.md` lists every call.
 
-## Table of contents
+## How a message is handled
 
-1. [Features](#features)
-2. [Tech stack](#tech-stack)
-3. [Project structure](#project-structure)
-4. [Prerequisites](#prerequisites)
-5. [Installation](#installation)
-6. [Configuration](#configuration)
-7. [Running the project](#running-the-project)
-8. [Checking it works](#checking-it-works)
-9. [Courses, fees, syllabus and brochures](#courses-fees-syllabus-and-brochures)
-10. [Connecting the channels](#connecting-the-channels)
-11. [API for the front end and the admin side](#api-for-the-front-end-and-the-admin-side)
-12. [Deployment](#deployment)
-13. [Troubleshooting](#troubleshooting)
+1. **FastAPI receives it** (`app/routers/whatsapp.py`, `POST /web/chat`, or the voice worker for calls) and runs the
+   fast checks: duplicate Meta delivery, message older than `WA_MAX_MESSAGE_AGE_MINUTES`, the consultant's own number,
+   a plain greeting or thank-you (answered instantly, no model call), a tapped menu row that has a fixed answer
+   ("Other courses", "Visit our website").
+2. **Answer cache**: a factual question already answered (course briefings, services, founders, office...) comes back
+   word for word in well under a second (`app/answer_cache.py`). The most-tapped questions are **pre-answered** at
+   start-up and again whenever the website, the course file or the prompt changes (`app/warmup.py`).
+3. **The model** (`app/agent.py`): the instructions in `app/prompt.py` + the matching website and course facts + the
+   recent history (24 messages / `HISTORY_HOURS`) + a *current context* block (date and time, caller's name and number,
+   the caller's **upcoming bookings**, what was already done in this chat). Static parts come first so OpenAI's prompt
+   caching applies; dynamic parts last. Temperature 0.
+4. **Tools** (`app/tools.py`): courses, company info, free slots, `book_slot`, `my_bookings`, `send_brochure`,
+   `send_directions`, `create_callback`, `handoff`, `save_caller`. The model decides; FastAPI executes and feeds the
+   result back for the final wording.
+5. **Reply**: tidied (capital after each bold label, full stops, "a, b and c"), reshaped into points if the model
+   produced a wall of text, then sent with the right **buttons / list** for the channel (`app/quick_replies.py`). Every
+   turn logs `prompt … ms, model … s, tool calls, ~tokens` and `think … s, send … s`.
 
----
-
-## Features
+## What Dhisha does
 
 **Answers, from DhishaAI's own information only**
-- Courses: names first, then what the chosen course covers, duration, who it suits; the fee ("Rs 27,000 plus 18% GST,
-  Rs 31,860 in total") only when asked. Syllabi, fees and brochures come from `data/courses/courses.json` + PDFs.
-- The company: founders and leadership, vision and values, services, products, industries, clients,
-  testimonials, careers and job openings, contact details and directions to the office.
-- Career guidance that helps a caller choose a course.
-- Anything unrelated to DhishaAI (maths, general knowledge, coding, other companies) is politely refused.
+- Courses: the list (tap-to-pick), then a structured briefing of the chosen course (*What it is / Who it is for /
+  You will learn / After the course / Duration*), what is covered, which course fits an interest (machine learning →
+  Data Science, AI agents → Agentic AI, SQL/Power BI → Data Analytics, Excel → Excel Pro+). Fees are never quoted
+  (`QUOTE_FEES=false`): the consultant's number is given and a call back offered.
+- The company: who we are and since when, **all founders with roles**, services, products (TimeLens, LMS), industries,
+  **clients**, testimonials, careers and job openings, contact details and directions (from the live website copy).
+- Anything else (maths, general knowledge, other companies) is politely refused.
 
 **Does things**
-- Books a free **demo class** or a **counselling session**: free slots, details read back, booked only on a clear
-  "yes", confirmation on WhatsApp, reminder before the slot.
-- Sends the course **brochure**: as a PDF on WhatsApp, as a download link in the website chat.
-- **Callbacks**: when no counsellor is free she asks "what time would be best for us to call you back?", confirms the
-  number, and **calls the person herself at that time** (retries once if unanswered; only between 9 AM and 8 PM).
-- **Counsellor contact**: on chat and WhatsApp she says whether the counsellor is free right now, gives their
-  number to call or WhatsApp, and offers to schedule a call back (no counsellor ever chats through Disha); on a
-  phone call she transfers the call to a counsellor who is online.
-- **Website chat**: opens with a greeting (`GET /web/greeting`) and shows tap-to-ask buttons after every reply
-  (`suggestions` in the `POST /web/chat` response).
-- Remembers the person's **name and number** within a conversation.
+- Books a **free demo class** or a **counselling session**: free slots, details read back, booked only on a clear
+  "yes", WhatsApp confirmation (plain message inside the 24-hour window, template `booking_confirmed` otherwise),
+  then about an hour before: a WhatsApp reminder **and a reminder call** placed by Dhisha herself.
+- Knows the caller's **existing bookings** (`my_bookings`, also injected into every prompt), so "which demo did I
+  book?" is answered and the same slot is not booked twice; a changed booking replaces the old one.
+- Sends the **course brochure** (PDF on WhatsApp, link on the website) - again whenever asked, never "already sent".
+  From a call or to another number Dhisha greets first, then sends; outside Meta's 24-hour window the approved
+  template `brochure_share` is used (`office_directions` for directions). Meta's delivery statuses land in
+  `message_log.status` (`delivered`, `read`, `fail:131047`), and a dropped brochure is re-sent once as the template.
+- **Call backs**: `create_callback` at the asked time (the tool, not the model, checks the clock and the calling
+  window `CALLBACK_CALL_HOURS`; 15-minute grid, `CALLBACK_GAP_MINUTES`). A new request from the same number
+  **replaces** the pending one. At the time Dhisha calls the person, says who they wanted to talk to and connects the
+  consultant; no answer → retry after `CALLBACK_RETRY_MINUTES`, up to `CALLBACK_MAX_ATTEMPTS`. The consultant gets
+  every request on WhatsApp with *Yes, I will call / No, not available* buttons; her answer reaches the student.
+  Table `callbacks` (`kind` = callback | reminder); `GET /console/callbacks`.
+- **One consultant** (`CONSULTANT_PHONE`, default +91 98860 96090): no counsellor names or roles anywhere; "talk to
+  someone" gives this number and availability; phone calls transfer to it; chats are never handed over.
+- **Website chat**: `GET /web/greeting` for the opener; every reply carries `suggestions` shown as chips.
+- **WhatsApp menus** (`app/quick_replies.py`): greeting and every wrap-up ("Anything else I can help you with?")
+  → the *Explore DhishaAI* list (Our courses first, then website, jobs, services, products, about, office, rotated);
+  *Our courses* → fixed picker of every course; a course briefing → *Yes, book a demo / Send brochure / Talk to
+  consultant / Other courses*; *Other courses* → the picker minus courses already explained in this visit; a question
+  with its answers in it ("weekday or weekend?") → those answers as buttons; a confirmation → *Yes / No*; a request for
+  a name, number, date or time → no buttons. Blue ticks and "typing…" appear while the model works.
+- **WhatsApp welcome**: `POST /admin/whatsapp-setup` once switches on Meta's welcome event + starter prompts.
+- Captures the person's **name and phone number** once and reuses them.
+
+**On the phone, in addition**
+- Understands spoken digits and misheard "DhishaAI"; reads numbers back digit by digit.
+- Slow answer: says "one moment, let me check" as its own utterance right away (`CALL_CHECKING_SECONDS`), the answer
+  follows as soon as it is ready.
+- Ends politely on "thanks, that's all"; transfers to the consultant; places outbound calls (call backs, reminders).
 
 **Keeps records**
-- Every conversation, message, lead, booking, callback and WhatsApp send is stored in MySQL; the admin side reads
-  them as JSON or downloads any table as **CSV**.
-- Every lead, booking, brochure request and callback is also created as an **enquiry in the DhishaAI Admin Portal**.
+- Every conversation, message, lead, booking, call back and WhatsApp send (with Meta's message id and delivery status)
+  in MySQL; the admin side reads them as JSON or CSV (`/console/*`).
+- Every lead, booking, brochure request and call back is also an **enquiry in the Admin Portal** (`app/lms.py`).
 
-**On the phone**
-- Understands numbers said in words and reads them back digit by digit; understands the company name however it
-  is misheard; says "one moment, let me check" on slow lookups; ends the call politely on "no, that's all".
-- Can **call people** (callbacks, demo reminders) from the company's Plivo or Exotel number.
+## Run it locally (Windows)
 
-**Always**
-- Company knowledge refreshes itself from dhishaai.com every few hours (new pages picked up via the sitemap).
-- **Same question, same answer**: the first answer to a factual question is kept and replayed word for word, whatever
-  the phrasing ("what courses do you have" = "tell me your courses"). Bookings and personal replies are never kept;
-  the memory clears itself when website or course data changes (`GET /admin/answers`, `POST /admin/clear-answers`).
-- Temperature 0 on every model; a fast provider (Groq) can be used for phone calls while chat uses OpenAI.
-- Rate limits per visitor and per IP on the website chat; secrets never leave the server.
+1. `.env`: `copy .env.example .env` and fill in at least
 
----
+       DATABASE_URL=mysql+pymysql://USER:PASSWORD@HOST:3306/DATABASE?charset=utf8mb4    # the company's MySQL
+       LLM_PROVIDER=openai          # and its key (OPENAI_API_KEY / GROQ_API_KEY / ANTHROPIC_API_KEY)
+       CONSOLE_TOKEN=...            # token for the data and admin endpoints
+       SITE_KEY=...                 # key the PHP chat front end sends
+       PUBLIC_BASE_URL=https://...  # the address Meta downloads brochures from (ngrok while testing)
 
-## Tech stack
+   Optional: `LIVEKIT_*`, `DEEPGRAM_API_KEY` for calls and the voice page, `WA_*` for WhatsApp, `LMS_*` for the
+   Admin Portal. Without MySQL for a moment: `DATABASE_URL=sqlite:///./local-test.db` plus `ALLOW_LOCAL_TEST_DB=true`.
 
-| Layer | Used |
-| --- | --- |
-| Language | Python 3.11+ |
-| Backend | FastAPI, Uvicorn, Pydantic (settings and request models), APScheduler (reminders, website refresh, portal sync) |
-| Database | MySQL 8 via SQLAlchemy 2 + PyMySQL (`disha-api/sql/schema.sql`) |
-| AI models | Groq (`llama-3.3-70b-versatile`), OpenAI (`gpt-4o-mini`), Anthropic Claude (`claude-haiku-5-5`) or local Ollama (`llama3.1:8b`); single or hybrid mode |
-| Voice | LiveKit Cloud (India region) carries calls and runs speech-to-text / text-to-speech (LiveKit Inference: Deepgram, Cartesia…); `livekit-agents` worker in Python; `livekit-client` in the browser page; Plivo or Exotel for the Indian phone number |
-| WhatsApp | Meta WhatsApp Cloud API |
-| Website front end | PHP (WordPress plugin: `wordpress/`) or any PHP page calling the API; plain HTML/CSS/JS, no framework |
-| Admin side | DhishaAI Admin Portal (Node.js, separate repository) fed through its API; CSV/JSON endpoints for any other admin page |
-| HTTP client / parsing | httpx, Python's `html.parser` (website knowledge) |
-| Deployment | Ubuntu, Caddy (automatic HTTPS), systemd |
+2. Create the database once with `sql/schema.sql`, or create an empty database and user: the API creates and
+   migrates its tables on start.
 
----
+3. Python 3.11+ (the venv lives one level up, `..\venv`):
 
-## Project structure
+       ..\venv\Scripts\activate
+       pip install -r requirements.txt
+       uvicorn app.main:app --reload --port 8000            # terminal 1
+       python -m app.voice_worker dev                       # terminal 2, for calls (restart it after every code change)
 
-```
-aichatbot/
-├── README.md                      this file
-├── disha-api/                     the backend
-│   ├── app/
-│   │   ├── main.py                FastAPI app, /web/chat, /agent/*, /admin/*, startup (tables, seed, refresh)
-│   │   ├── agent.py               the tool-calling loop over Groq / OpenAI / Claude / Ollama (hybrid routing)
-│   │   ├── prompt.py              Disha's instructions and tool definitions
-│   │   ├── tools.py               courses, slots, bookings, brochures, callbacks, handoff
-│   │   ├── knowledge.py           website programmes and topic routing for company questions
-│   │   ├── site_refresh.py        reads dhishaai.com (sitemap + pages) into data/website_kb.json
-│   │   ├── db.py                  SQLAlchemy models (MySQL)
-│   │   ├── lms.py                 pushes leads / bookings / callbacks into the Admin Portal
-│   │   ├── speech.py              spoken numbers, misheard company name, text → speakable
-│   │   ├── phone_line.py          Plivo / Exotel line selection
-│   │   ├── whatsapp.py            Meta Cloud API send + webhook parsing
-│   │   ├── scheduler.py           timed jobs
-│   │   ├── course_docs.py         course catalogue: fees, syllabus, brochures (data/courses/)
-│   │   ├── voice_turn.py          what Disha says on a call (greeting, fillers, bye, digits, transfer)
-│   │   ├── voice_worker.py        LiveKit agent "disha" — phone and browser calls (second process)
-│   │   ├── callbacks.py           callbacks Disha places herself at the time the caller chose
-│   │   ├── answer_cache.py        one fixed answer per factual question
-│   │   ├── public_url.py          the API's public address (brochure links), from .env or learned from traffic
-│   │   └── routers/               console (data + CSV), voice (browser tokens), phone (outgoing calls, line switch), whatsapp, tools
-│   ├── static/disha-voice/        "Talk to Disha AI" page
-│   ├── static/test-chat/          test pages (visitor chat, counsellor side) — not deployed, git-ignored
-│   ├── data/courses/              courses.json (fees, syllabus) + brochures/*.pdf — the course catalogue
-│   ├── sql/schema.sql             MySQL database, user and tables
-│   ├── deploy/                    Caddyfile, systemd units (API, voice worker, portal), server guide
-│   ├── docs/api-for-frontend-and-admin.md
-│   ├── requirements.txt
-│   ├── .env.example               every setting, with comments
-│   └── README.md                  backend details
-├── wordpress/                     PHP chat front end as a WordPress plugin (+ zip and README)
-└── docs/                          LiveKit setup (voice); Plivo / Exotel phone-line setup
-```
+   First start: tables created, consultant row and demo slots seeded, dhishaai.com read, common answers pre-warmed.
 
----
+4. Check it: `http://localhost:8000/health` shows `prompt_version` and `quick_replies_version` (which code is live),
+   `/docs` lists every endpoint, `/admin/options-preview?reply=...&text=...` shows which buttons a reply would get,
+   `/test-chat/` is the local visitor chat (not deployed), `/disha/` the voice page.
 
-## Prerequisites
+5. For WhatsApp and the website widget from a laptop: `ngrok http 8000` and put that address in `PUBLIC_BASE_URL`
+   and the Meta webhook. Voice does not need ngrok.
 
-| Need | Version | Notes |
+## Deploy on the server
+
+`deploy/README.md`: on the LMS server (Ubuntu, India) the code lives in `/opt/dhisha/dhisha-api`;
+`deploy/dhisha-api.service` (uvicorn) and `deploy/dhisha-voice.service` (LiveKit worker) run under systemd;
+`deploy/Caddyfile` exposes `https://dhisha.dhishaai.com` (HTTPS, `/admin/*` only from the server or the office IP,
+`/test-chat/*` blocked, brochures cached). Then point the Meta webhook, `PUBLIC_BASE_URL` and the website PHP at that
+address; LiveKit and Plivo stay as they are. `static/` is not in git: copy `static/dhisha-voice/` to the server with
+the code (the voice page) - `static/test-chat/` is for laptops only.
+
+## Website knowledge (automatic)
+
+`app/site_refresh.py` reads `WEBSITE_URL` on start and every `WEBSITE_REFRESH_HOURS` (default 6): every page in the
+sitemap plus `WEBSITE_PAGES`, saved to `data/website_kb.json`. Company questions are answered only from that copy;
+`get_company_info` always adds the *who we are*, *all founders* and *clients* sections to an about-the-company
+question. `POST /admin/refresh-website` refreshes now; `GET /admin/website-page?url=` shows what was read from a page.
+
+## Courses, syllabus and brochures
+
+`data/courses/courses.json` is the official list (duration, who it suits, modules, `short_name`, `aliases`,
+`tagline` for the WhatsApp picker, brochure file) and `data/courses/brochures/` the PDFs. Edit the JSON or replace a
+PDF and Dhisha picks it up within a minute (`POST /admin/refresh-courses` to apply now). Excel Pro+ is a 2-day bootcamp.
+
+## Choosing the model (LLM_PROVIDER in .env)
+
+| Provider | Cost | Setup |
 | --- | --- | --- |
-| Python | 3.11 or newer | python.org (tick "Add to PATH" on Windows) |
-| MySQL | 8.x | the company's MySQL server, or MySQL Community Server locally |
-| Git | any | to clone the repository |
-| A model key | one of | Groq (free tier at console.groq.com), OpenAI, Anthropic — or Ollama installed locally |
-| Optional | | LiveKit Cloud account (calls, voice page; free Build plan), Meta WhatsApp Cloud API, Plivo/Exotel number, Node.js 22+ for the Admin Portal, ngrok for testing webhooks from a laptop |
+| `openai` | paid | `gpt-4.1-mini` is the default (2–4 s per model turn; prompt caching keeps the static prefix cheap). |
+| `groq` | free tier | sub-second replies; `LLM_MODE=hybrid` routes simple turns to Groq and tool turns to OpenAI. |
+| `anthropic` | paid credits | key from console.anthropic.com. |
+| `ollama` | free, local | only with an NVIDIA GPU. |
 
----
+A bigger model is slower, not faster. Speed comes from the fast paths above (instant greetings, pre-answered
+questions, keep-alive connections, prompt caching), not from the model size.
 
-## Installation
+## Connect WhatsApp (Meta Cloud API)
+1. developers.facebook.com → app → WhatsApp → API Setup: **Phone number ID** → `WA_PHONE_NUMBER_ID`, a permanent
+   system-user token → `WA_TOKEN`.
+2. HTTPS address: `https://dhisha.dhishaai.com` (Caddy) or `ngrok http 8000` while testing; `PUBLIC_BASE_URL` = that.
+3. Webhook `https://<host>/webhooks/whatsapp`, verify token `WA_VERIFY_TOKEN`, subscribe to **messages** (delivery
+   statuses arrive on the same subscription), and link the app to the account once
+   (`POST /<WABA_ID>/subscribed_apps`).
+4. Templates in WhatsApp Manager (Utility, English): `booking_confirmed` (5 params), `appointment_reminder` (4),
+   `brochure_share` (document header + 2 params), `office_directions`, `counsellor_alert` (6). Names and language
+   must match `.env` exactly; a missing or unapproved template shows as `WA send failed … code 132001` in the log.
+   Messages to someone who wrote in the last 24 h need no template.
+5. `POST /admin/whatsapp-setup` for the welcome message; switch the app to Live for the public.
+The log shows one line per event (`WA webhook: message:text <- 91…`, `WA accepted document to 91…`,
+`WA message to 91… not delivered: 131047`).
 
-```bash
-# 1. Clone
-git clone https://github.com/<your-org>/<this-repo>.git
-cd <this-repo>/disha-api
+## Voice: phone calls and the "Talk to Dhisha AI" page (LiveKit)
+LiveKit Cloud (India) carries the call (SIP from Plivo, WebRTC from the browser); speech-to-text and text-to-speech
+run on your own Deepgram key (`DEEPGRAM_API_KEY`, `VOICE_TTS_MODEL=deepgram/aura-2`, `VOICE_STT_LANGUAGE=en`), so
+LiveKit's inference quota is not used. The **voice worker** (`app/voice_worker.py`, agent name `disha`) is a second
+process; every sentence goes through `app/voice_turn.py` → `app/agent.py`, the same code as chat and WhatsApp.
+`VOICE_AGENT_NAME` must be `disha` (the dispatch rule). Set-up and costs: `../docs/livekit-setup.md`.
 
-# 2. Virtual environment
-python -m venv venv
-venv\Scripts\activate            # Windows (if the venv is one level up, in aichatbot\: ..\venv\Scripts\activate)
-# source venv/bin/activate       # Linux / macOS
+## Phone line: Plivo or Exotel
+`PHONE_PROVIDER` picks the outgoing number; `LIVEKIT_SIP_TRUNK_ID` in `.env`. `POST /phone/call` makes Dhisha call
+someone. Indian numbers must use LiveKit's India endpoint (TRAI). Details: `../docs/phone-lines-plivo-exotel.md`.
 
-# 3. Dependencies
-pip install -r requirements.txt
+## Layout
+    app/main.py            FastAPI app: /web/*, /admin/*, /health, start-up (tables, seed, refresh, warm-up)
+    app/agent.py           the tool-calling loop, history, done-actions, reply tidy-up, brochure guard
+    app/prompt.py          Dhisha's instructions + tool definitions (PROMPT_VERSION keys the answer cache)
+    app/tools.py           the tools (courses, slots, book_slot, my_bookings, brochures, directions, callbacks, handoff)
+    app/quick_replies.py   website chips and WhatsApp buttons / lists for every kind of reply (VERSION in /health)
+    app/knowledge.py       topic routing over the website copy for company questions
+    app/site_refresh.py    reads dhishaai.com into data/website_kb.json
+    app/answer_cache.py    one fixed answer per factual question;  app/warmup.py pre-answers the common ones
+    app/whatsapp.py        Meta Cloud API: text, document, buttons, lists, link button, templates, typing, statuses
+    app/notify.py          WhatsApp briefs and Yes/No call-back approval for the consultant
+    app/callbacks.py       call backs and reminder calls Dhisha places herself (scheduler job)
+    app/scheduler.py       reminders, website refresh, course watch, call backs, portal sync, warm-up
+    app/db.py              SQLAlchemy models + light migrations;  sql/schema.sql the same as DDL
+    app/lms.py             Admin Portal sync;  app/public_url.py  public address for brochure links
+    app/voice_turn.py      what Dhisha says on a call;  app/voice_worker.py  the LiveKit agent
+    app/routers/           console (data + CSV), whatsapp (webhook), voice (tokens), phone (line, outgoing calls)
+    data/courses/          courses.json + brochures/*.pdf;  data/*.json, data/public_url.txt are generated (ignored)
+    static/                dhisha-voice/ (voice page) and test-chat/ (local only) - not in git
+    deploy/                Caddyfile, systemd units, server set-up guide
+    docs/                  api-for-frontend-and-admin.md; ../docs: LiveKit and phone-line set-up
 
-# 4. Settings
-copy .env.example .env           # Windows
-# cp .env.example .env           # Linux / macOS
-```
-
-### Database
-
-Open `sql/schema.sql`, replace `CHANGE-THIS-PASSWORD` with a password of your choice, then run it as the MySQL
-root user:
-
-```bash
-mysql -u root -p < sql/schema.sql
-# Windows, full path: "C:\Program Files\MySQL\MySQL Server 8.4\bin\mysql.exe" -u root -p < sql\schema.sql
-```
-
-This creates the `disha` database, the `disha` user and all tables. If you are using an existing MySQL server
-instead, just create an empty database and a user with full rights on it: the API creates the tables itself on
-first start.
-
----
-
-## Configuration
-
-Edit `disha-api/.env`. The minimum:
-
-```ini
-DATABASE_URL=mysql+pymysql://disha:YOUR-PASSWORD@localhost:3306/disha?charset=utf8mb4
-LLM_PROVIDER=openai               # openai | groq | anthropic | ollama
-OPENAI_API_KEY=sk-...             # and/or GROQ_API_KEY (Groq is used for phone calls: CALL_LLM_PROVIDER=groq)
-CONSOLE_TOKEN=<long random secret>    # the admin side's token for /console/*, /phone/*, /admin/*
-SITE_KEY=<long random secret>         # the website front end's key for /web/chat
-PUBLIC_BASE_URL=https://disha.dhishaai.com   # public address of this API (brochure links for WhatsApp)
-```
-
-`.env.example` is organised in the order you need it (database, secrets, model, WhatsApp, voice, admin portal,
-knowledge) with every key explained. The groups:
-
-| Group | Keys | For |
-| --- | --- | --- |
-| Model | `LLM_PROVIDER`, `LLM_MODE`, `HYBRID_*`, `CALL_LLM_PROVIDER`, `ANSWER_CACHE` | who answers; fast provider on calls; fixed answers |
-| WhatsApp | `WA_TOKEN` (permanent system-user token), `WA_PHONE_NUMBER_ID` (the ID, not the number), `WA_VERIFY_TOKEN` | WhatsApp channel |
-| Voice / phone | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `LIVEKIT_SIP_TRUNK_ID`, `VOICE_STT_*`, `VOICE_TTS_*`, `CALL_CHECKING_*`, `VOICE_*_ENDPOINT_DELAY` | calls and the voice page |
-| Phone line & callbacks | `PHONE_PROVIDER`, `PLIVO_NUMBER`, `EXOTEL_NUMBER`, `AUTO_CALLBACK_CALLS`, `CALLBACK_CALL_HOURS`, `CALLBACK_RETRY_MINUTES` | which number calls out; automatic callbacks |
-| Admin Portal | `LMS_URL`, `LMS_EMAIL`, `LMS_PASSWORD` | enquiries pushed to the portal |
-| Website knowledge | `WEBSITE_URL`, `WEBSITE_REFRESH_HOURS`, `WEBSITE_PAGES` | which site to read and how often |
-| Office | `OFFICE_ADDRESS`, `OFFICE_HOURS`, `OFFICE_PHONE`, `OFFICE_EMAIL` | directions and contact answers |
-
-Make secrets with `openssl rand -hex 24` (or any long random string).
-
----
-
-## Running the project
-
-```bash
-cd disha-api
-venv\Scripts\activate                       # or ..\venv\Scripts\activate if the venv is in the parent folder
-uvicorn app.main:app --reload --port 8000
-```
-
-For voice (phone calls and the /disha/ page), a second terminal in the same folder:
-
-```bash
-venv\Scripts\activate                       # same venv as above
-python -m app.voice_worker dev              # logs every call: "incoming call", "heard", "reply"
-```
-
-Wait for `Application startup complete`. On the first start the API creates any missing tables, seeds the starter
-courses, counsellors and demo slots, and reads dhishaai.com in the background.
-
-| Address | What |
-| --- | --- |
-| http://localhost:8000/docs | every endpoint, with "try it" buttons |
-| http://localhost:8000/disha/ | the "Talk to Disha AI" voice page (needs `LIVEKIT_*` and `python -m app.voice_worker dev` running) |
-| http://localhost:8000/test-chat/ | test chat (needs `SITE_KEY`) |
-| http://localhost:8000/health | `{"ok": true}` |
-
-For the WhatsApp webhook from a laptop, run ngrok in another terminal: `ngrok http 8000`. Voice needs no ngrok: the
-worker connects out to LiveKit Cloud.
-
-Optional, the Admin Portal (separate repository, Node.js 22+): `npm start` in its folder → http://localhost:4000.
-Add a `counsellor` user for Disha there and put its login in `.env` (`LMS_*`).
-
----
-
-## Checking it works
-
-1. Open http://localhost:8000/test-chat/ and paste `SITE_KEY`. The bar at the top shows backend, model, website
-   knowledge and voice status.
-2. Ask: "What courses do you offer?", "Who are the founders?", "Any job openings?", "What is 2+2?" (refused).
-3. "Book a free demo class" and follow Disha through to a booking. Then download the table:
-   `GET /console/tables/appointments/csv` with header `Authorization: Bearer <CONSOLE_TOKEN>`.
-4. "I want to talk to a counsellor", then open http://localhost:8000/test-chat/counsellor.html (paste
-   `CONSOLE_TOKEN`), reply from there and press "Give back to Disha".
-
----
-
-## Courses, fees, syllabus and brochures
-
-The official course list lives in **`disha-api/data/courses/`**, not in code and not in the website copy:
-
-```
-data/courses/
-├── courses.json          id, name, fee (before and after GST), duration, who it suits, summary, module list, brochure file
-└── brochures/            one PDF per course, sent on WhatsApp by Disha and linked in the web chat
-    ├── data-analytics.pdf
-    ├── data-science.pdf
-    ├── agentic-ai.pdf
-    └── excel-pro.pdf
-```
-
-Disha quotes fees as "Rs 27,000 plus 18% GST, Rs 31,860 in total", answers "what does the course cover?" from the
-module list, and sends the PDF when someone asks for a brochure (needs `PUBLIC_BASE_URL` in `.env`, because
-WhatsApp downloads the file from `<PUBLIC_BASE_URL>/brochures/<file>.pdf`).
-
-**To update a syllabus or a fee:** edit `courses.json` (any text editor; keep it valid JSON) and/or replace the PDF in
-`brochures/` using the same file name. Disha picks the change up by itself within a minute; `POST /admin/refresh-courses`
-(console token) applies it immediately, and `GET /admin/courses-status` shows what she currently holds.
-**To add a course:** add a block to `courses` in `courses.json` and drop its PDF in `brochures/`.
-`only_these: true` hides every other course row in the database, so the seeded sample courses are no longer quoted.
-
----
-
-## Connecting the channels
-
-| Channel | Where to set it up | Guide |
-| --- | --- | --- |
-| Website chat | install `wordpress/disha-receptionist.zip` on the WordPress site and point it at the API, or build the PHP front end against `POST /web/chat` | `wordpress/README-wordpress.md` |
-| WhatsApp | Meta app → WhatsApp → Configuration → Webhook: `https://<host>/webhooks/whatsapp`, verify token = `WA_VERIFY_TOKEN`, subscribe to **messages**; link the app to the WhatsApp account once (`POST /<WABA_ID>/subscribed_apps`); `.env`: permanent token + Phone number ID | `disha-api/README.md` |
-| Phone / voice | LiveKit Cloud project + `python -m app.voice_worker`; Plivo or Exotel SIP trunk → LiveKit India endpoint, dispatch rule for agent `disha` | `docs/livekit-setup.md`, `docs/phone-lines-plivo-exotel.md` |
-| Counsellors | rows in the `staff` table (name, role, phone, status online/busy/out): `INSERT`/`UPDATE` in MySQL or the admin side; calls are transferred to `phone`; on chat the number and live status are given out | `disha-api/README.md` |
-| Admin Portal | `LMS_URL`, `LMS_EMAIL`, `LMS_PASSWORD` | `disha-api/README.md` |
-
----
-
-## API for the front end and the admin side
-
-`disha-api/docs/api-for-frontend-and-admin.md` is the contract. In short:
-
-| Call | Auth | Purpose |
-| --- | --- | --- |
-| `POST /web/chat` | `X-Site-Key` | visitor message in, Disha's reply out |
-| `GET /web/greeting` | `X-Site-Key` | Disha's opening line + starter suggestions for the widget |
-| `GET /web/messages?visitor_id=&after=` | `X-Site-Key` | replies typed by the team from the console |
-| `GET /console/tables` · `/console/tables/{t}` · `/console/tables/{t}/csv` | Bearer `CONSOLE_TOKEN` | every table as JSON pages or a CSV download |
-| `GET /console/appointments` · `/leads` · `/handoffs` · `/conversations` | Bearer | ready-made views |
-| `GET /voice/config` · `POST /voice/token` | none / rate-limited | browser voice call (LiveKit room token) |
-| `POST /phone/call` · `PUT /phone/line` | Bearer | outgoing calls, Plivo/Exotel switch |
-| `GET /admin/courses-status` · `POST /admin/refresh-courses` | none / Bearer | course catalogue (fees, brochures) |
-| `GET /admin/answers` · `POST /admin/clear-answers` | Bearer | the fixed answers Disha replays |
-| `GET /brochures/<file>.pdf` | none | brochure PDFs (data/courses/brochures) |
-
----
-
-## Deployment
-
-Target layout: the Python service runs on the **LMS server** (in India), shares its MySQL, and is exposed as
-`https://disha.dhishaai.com`; the website keeps only the two HTTP calls. `disha-api/deploy/README.md` has the steps:
-MySQL (`sql/schema.sql` creates the `disha` database next to the LMS one), the API (`disha-api.service`) and the voice
-worker (`disha-voice.service`) as systemd services, Caddy (or nginx) for HTTPS, counsellors in `staff`.
-Then replace ngrok everywhere: Meta webhook → `https://disha.dhishaai.com/webhooks/whatsapp`, WordPress/PHP → the same
-host and the new `SITE_KEY`, admin side → the new `CONSOLE_TOKEN`. LiveKit and Plivo need no change (the worker
-connects out to LiveKit; the Plivo trunk points at LiveKit, not at the server).
-
----
-
-## Troubleshooting
-
-| Symptom | Fix |
-| --- | --- |
-| `DATABASE_URL must be a MySQL address` | `.env` still has a non-MySQL address |
-| `Can't connect to MySQL server` | MySQL not running, or host/port wrong; remote server must allow your IP |
-| `Access denied for user 'disha'` | password in `.env` differs from the one in `schema.sql` |
-| Test chat says `HTTP 401: bad site key` | `SITE_KEY` in `.env` and the key you pasted differ; restart uvicorn after editing `.env` |
-| Counsellor page says token rejected | same, for `CONSOLE_TOKEN` |
-| `Agent failed (AuthenticationError)` | the model key is wrong or for the wrong provider |
-| Company answers say "not on our website" | the website has not been read yet: `POST /admin/refresh-website` (Bearer) and check `GET /admin/website-status` |
-| Calls ring but nobody answers / silence | the voice worker is not running, or the LiveKit dispatch rule has no agent `disha` |
-| Plivo log: hangup code 4590 | trunk URI must be the LiveKit **India** endpoint and the Plivo account in the India region |
-| Worker log: `failed to connect to livekit ... 401` / page: "invalid token" | `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` don't match: create a new key in LiveKit → Settings → Keys, paste both from that dialog, restart uvicorn **and** the worker |
-| Booking fails with "system issue" on a laptop | old `local-test.db` from before a schema change; the app now drops stale columns on start, otherwise delete the file and restart |
-| Brochure not sent | WhatsApp: `PUBLIC_BASE_URL` missing (or the API has not yet seen a request through its public address); web chat gets a link, WhatsApp a PDF |
-| WhatsApp: `Object with ID '+91 ...' does not exist` | `WA_PHONE_NUMBER_ID` holds the phone number; it must be the Phone number **ID** from API Setup |
-| WhatsApp webhook verified but no messages arrive | subscribe to `messages` under Webhook fields, and link the app: `POST /<WABA_ID>/subscribed_apps` |
-| Outbound call: `407 Proxy Authentication Required` | the LiveKit outbound trunk has no username/password: add the Plivo SIP credential; `LIVEKIT_SIP_TRUNK_ID` must be the `ST_...` id of that trunk |
-| Phone: TTS error "No such model/version combination" | invalid `VOICE_TTS_*` combination, e.g. `VOICE_TTS_LANGUAGE=multi` with aura-2 |
-| Disha says "I'm having a little trouble on my side" on every call | the model key is rejected (worker log shows e.g. `openai 401`); `curl.exe http://localhost:8000/agent/check` must return `"ok": true`; fix the key or set `LLM_PROVIDER=groq`, then restart both processes |
-
----
-
-Built for DhishaAI Complete Analytics · dhishaai.com
+## Guardrails built in
+- No booking or brochure without a contact number the caller gave; `book_slot` re-checks the slot at write time.
+- Dhisha never claims a brochure was sent unless the tool confirmed it (a claim without the tool triggers the send).
+- The clock, the calling window and existing bookings are checked by tools and the context block, never guessed.
+- Phone-call transfer only: chats are never handed over.
+- Tool errors go back to the model as text; unexpected exceptions are logged and the caller is offered the consultant.
