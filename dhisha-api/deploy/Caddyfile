@@ -1,0 +1,93 @@
+# Caddy for the DhishaAI server. Caddy gets and renews the HTTPS certificates by itself.
+#
+#   dhishaai.com         WordPress (hosted wherever it is today) + the Dhisha Receptionist plugin
+#                        -> plugin setting "Dhisha API address" = https://disha.dhishaai.com
+#   admin.dhishaai.com   the DhishaAI Admin Portal (Node, port 4000): enquiries, students, fees, reports.
+#                        Everything Dhisha captures lands here as enquiries (LMS_URL in the API's .env).
+#   disha.dhishaai.com   the Dhisha API (FastAPI, port 8000, code in /opt/dhisha/dhisha-api):
+#       /web/*           website chat (site key)              /webhooks/whatsapp   Meta webhook (messages + delivery statuses)
+#       /brochures/*     course PDFs that Meta downloads        /disha/              "Talk to Dhisha AI" voice page
+#       /voice/token     browser voice token (LiveKit)          /health              version + callback hours (used by monitoring)
+#       /console/*       data for the admin side (JSON + CSV, console token)
+#       /admin/*         maintenance (refresh website/courses, WhatsApp set-up, answers) - server-side only, see below
+#   Voice itself does not pass through Caddy: the LiveKit worker (dhisha-voice.service) connects out to LiveKit Cloud,
+#   and Plivo talks to LiveKit's India SIP endpoint directly.
+#
+# Install:  sudo cp deploy/Caddyfile /etc/caddy/Caddyfile && sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
+# DNS:      A records for admin and dhisha -> this server's IP
+# Office IP: add your office / VPN address to the @admin "not remote_ip" line to reach /admin/* from a browser;
+#           otherwise call them with curl on the server itself.
+
+(common) {
+	encode gzip zstd
+	header {
+		X-Robots-Tag "noindex, nofollow"
+		X-Content-Type-Options nosniff
+		X-Frame-Options SAMEORIGIN
+		Referrer-Policy strict-origin-when-cross-origin
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+}
+
+# ---- Admin portal (Node app; start it with TRUST_PROXY=1 SECURE_COOKIES=1 HSTS=1 so it knows it is behind HTTPS)
+admin.dhishaai.com {
+	import common
+	reverse_proxy 127.0.0.1:4000 {
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+	}
+	log {
+		output file /var/log/caddy/admin.dhishaai.com.log {
+			roll_size 20mb
+			roll_keep 5
+		}
+	}
+}
+
+# ---- Dhisha API
+disha.dhishaai.com {
+	import common
+
+	# Meta sends webhooks from many IPs; the API verifies them with WA_VERIFY_TOKEN. Bodies are small.
+	request_body {
+		max_size 2MB
+	}
+
+	# Maintenance endpoints: only from the server itself or the office. (They also need the console token.)
+	@admin {
+		path /admin/*
+		not remote_ip 127.0.0.1 ::1        # add the office / VPN IP here, e.g. 203.0.113.10
+	}
+	respond @admin 403
+
+	# The local test pages are not part of the product: never serve them from the public address.
+	@testpages path /test-chat/*
+	respond @testpages 404
+
+	# Course brochures: static PDFs, let browsers and Meta cache them for a day.
+	@brochures path /brochures/*
+	handle @brochures {
+		header Cache-Control "public, max-age=86400"
+		reverse_proxy 127.0.0.1:8000
+	}
+
+	# Everything else: the API. Model calls can take a while, so give the backend time.
+	handle {
+		reverse_proxy 127.0.0.1:8000 {
+			transport http {
+				read_timeout 180s
+				write_timeout 180s
+			}
+			header_up X-Forwarded-For {remote_host}
+			header_up X-Forwarded-Proto {scheme}
+		}
+	}
+
+	log {
+		output file /var/log/caddy/disha.dhishaai.com.log {
+			roll_size 20mb
+			roll_keep 5
+		}
+	}
+}

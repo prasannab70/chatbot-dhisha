@@ -1,0 +1,33 @@
+# secrets and local state
+.env
+.env.*
+!.env.example
+data/website_kb.json
+data/answer_cache.json
+data/public_url.txt
+data/*.tmp
+*.db
+*.sqlite*
+test_website_kb.json
+local-test.db
+
+# static pages (the "Talk to Disha AI" voice page and the local test chat) are not versioned
+static/
+
+# python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+venv/
+.venv/
+*.egg-info/
+
+# editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# logs and temp files
+*.log
+*.tmp

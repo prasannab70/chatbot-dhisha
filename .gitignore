@@ -1,0 +1,29 @@
+# Disha project: secrets, local state and generated files stay out of git
+**/.env
+**/.env.*
+!**/.env.example
+**/data/website_kb.json
+**/data/answer_cache.json
+**/data/public_url.txt
+**/data/*.tmp
+*.db
+*.sqlite*
+dhisha-api/local-test.db
+
+# static pages (voice page + local test chat) are deployed separately, not versioned here
+dhisha-api/static/
+# the WordPress plugin zip is built from the folder
+wordpress/disha-receptionist.zip
+
+__pycache__/
+*.py[cod]
+.pytest_cache/
+venv/
+.venv/
+node_modules/
+*.log
+*.tmp
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

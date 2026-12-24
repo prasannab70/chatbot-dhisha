@@ -1,0 +1,422 @@
+{
+  "_help": [
+    "The official course list Disha quotes from. Edit this file (and drop the matching PDF into brochures/) to change",
+    "a fee, duration, module list or brochure. Disha picks the change up within a minute; no restart needed",
+    "(or POST /admin/refresh-courses to apply it immediately).",
+    "fee_inr = fee before GST. fee_total_inr = what the student pays including GST (quote both).",
+    "brochure = file name inside data/courses/brochures/ ; it is sent on WhatsApp by send_brochure.",
+    "only_these = true hides any other course rows in the database (old seed data) so only this list is quoted."
+  ],
+  "only_these": true,
+  "gst_percent": 18,
+  "courses": [
+    {
+      "id": "data-analytics",
+      "name": "Data Analytics",
+      "short_name": "Data Analytics",
+      "tagline": "SQL, Power BI, Python and statistics",
+      "aliases": [
+        "analytics",
+        "power bi",
+        "data analyst"
+      ],
+      "track": "Analytics & BI",
+      "fee_inr": 27000,
+      "fee_total_inr": 31860,
+      "duration": "3.5 months",
+      "hours": "about 120 hours of training plus case studies and a capstone",
+      "brochure": "data-analytics.pdf",
+      "suited_for": "Freshers of any degree, people switching to a data analytics career, and working professionals who want to upskill. No prior experience needed.",
+      "summary": "Turn data into decisions with SQL, Power BI, Python and statistics. Every module ends with a real-world case assessment and a test; the programme ends with an industry-relevant capstone presented to all students and staff.",
+      "modules": [
+        {
+          "title": "Master SQL (45 hours)",
+          "topics": [
+            "Databases and relational DBMS",
+            "E-R modelling and diagrams",
+            "Normalisation (1NF, 2NF, 3NF)",
+            "SQL statement types: DDL, DML, DQL, DCL, TCL",
+            "Create, alter, drop, insert, update, delete, truncate",
+            "SELECT queries, string and arithmetic expressions, duplicates",
+            "Aggregate functions, GROUP BY and HAVING",
+            "Joins (inner, outer, self, cross), correlated sub-queries, UNION / INTERSECT / EXCEPT",
+            "Constraints: unique, not null, primary key, foreign key, default, check",
+            "Views and indexes (clustered and non-clustered)",
+            "Stored procedures, functions, triggers and cursors",
+            "Case assessment and test on SQL"
+          ]
+        },
+        {
+          "title": "Master Power BI (60 hours): Basics",
+          "topics": [
+            "Power BI ecosystem: Desktop, Service, Mobile",
+            "Importing data from Excel, CSV, SQL Server and the web; Power Query basics",
+            "Tables, bar/line/pie charts, maps, slicers, formatting",
+            "Report layout, drill-through, filters",
+            "Publishing reports, dashboards and sharing"
+          ]
+        },
+        {
+          "title": "Master Power BI: Intermediate",
+          "topics": [
+            "Data modelling: relationships, hierarchies, star schema",
+            "DAX level 1: calculated columns vs measures, SUM, COUNT, AVERAGE, IF, DISTINCT, row vs filter context",
+            "Advanced visuals: drill-down, bookmarks, sync slicers, AppSource custom visuals",
+            "Row-level security",
+            "Power BI Service: workspaces, apps, scheduled refresh, gateways",
+            "Integration: export to Excel, Teams/SharePoint embedding, mobile"
+          ]
+        },
+        {
+          "title": "Master Power BI: Advanced",
+          "topics": [
+            "DAX level 2: time intelligence (YTD, MTD, rolling averages, SAMEPERIODLASTYEAR), SWITCH, CALCULATE, variables",
+            "Model optimisation: aggregations, composite models, slowly changing dimensions",
+            "Administration: governance, licensing, tenant settings, auditing",
+            "Advanced analytics: AI visuals, R/Python integration, predictive analytics",
+            "Deployment and automation: Report Server, CI/CD, version control",
+            "Enterprise integration: Azure Synapse, Databricks, Data Lake, embedding, API automation",
+            "Case assessment: build a dashboard with real-time data, plus a test"
+          ]
+        },
+        {
+          "title": "Python for Data Analytics (10 hours)",
+          "topics": [
+            "Python basics: setup, syntax, variables, data types, control flow, functions, modules",
+            "Data manipulation with pandas: reading CSV/Excel/JSON, cleaning, missing data, aggregation and grouping",
+            "MySQL database connectors",
+            "map, lambda and apply functions",
+            "Case assessment and test on Python"
+          ]
+        },
+        {
+          "title": "Fundamentals of Statistics (6 hours)",
+          "topics": [
+            "Descriptive vs inferential statistics, types of data",
+            "Probability basics and the normal distribution",
+            "Case assessment and test on statistics"
+          ]
+        },
+        {
+          "title": "Value-added courses",
+          "topics": [
+            "Basics of AI in data analytics: what AI is, how it helps analysis, manual vs AI-assisted work, introduction to GitHub",
+            "Business communication: explaining data clearly, speaking with confidence, professional email writing"
+          ]
+        },
+        {
+          "title": "Capstone project (15 days)",
+          "topics": [
+            "Day 0: industry-relevant problem statement released, mentor assigned",
+            "Day 2: approach presentation and feedback",
+            "Day 15: final showcase with live demo in front of all students and employees, evaluation and certification, project added to the portfolio"
+          ]
+        },
+        {
+          "title": "Placement assistance",
+          "topics": [
+            "Resume support",
+            "Mock interviews",
+            "Q&A sessions with experts",
+            "End-to-end placement assistance until you are placed",
+            "Real-time internship and live projects"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "data-science",
+      "name": "Data Science",
+      "short_name": "Data Science",
+      "tagline": "Python, machine learning and AI",
+      "aliases": [
+        "machine learning",
+        "data scientist"
+      ],
+      "track": "Programming & Data Science",
+      "fee_inr": 35000,
+      "fee_total_inr": 42500,
+      "duration": "4 months",
+      "hours": "60 hours of Python plus machine learning, deep learning and time-series modules with labs",
+      "brochure": "data-science.pdf",
+      "suited_for": "Working professionals and career switchers who want to upskill in data science and AI, and freshers with basic Python who want to start a career in AI and data.",
+      "summary": "Python, statistics, machine learning, deep learning and time-series forecasting, with a case study after every module and an end-to-end project. Includes certification, mentorship, placement drives and an industry curriculum.",
+      "modules": [
+        {
+          "title": "Python (60 hours): Basics",
+          "topics": [
+            "Introduction to Python, interpreter, installation, IDEs",
+            "Data types, variables, lists, tuples, dictionaries, sets, slicing",
+            "Operators",
+            "Conditional statements and loops",
+            "Functions, arguments, lambda",
+            "Functional programming: list comprehension, map, apply, reduce, filter",
+            "File handling and OS interaction"
+          ]
+        },
+        {
+          "title": "Python: Intermediate",
+          "topics": [
+            "Object-oriented programming: classes, inheritance, overloading",
+            "Exceptions: try/except/else/finally, raising",
+            "Standard libraries: random, datetime, os",
+            "Regular expressions"
+          ]
+        },
+        {
+          "title": "Python: Advanced",
+          "topics": [
+            "NumPy: arrays, matrices, linear algebra, statistics",
+            "pandas: reading/writing files, exploration, merging, concatenation, reshaping, pivoting, aggregation",
+            "Data visualisation with matplotlib and seaborn: bar, scatter, pie, histogram, KDE, box, violin, heatmaps",
+            "Case study after every module"
+          ]
+        },
+        {
+          "title": "Machine Learning",
+          "topics": [
+            "Exploratory data analysis and applied statistics",
+            "Probability, sampling, hypothesis testing, A/B testing",
+            "Introduction to ML: supervised vs unsupervised, train/validate/test, bias-variance, regression and classification metrics, cross-validation",
+            "Regression: linear, multiple, polynomial, Lasso/Ridge/Elastic Net",
+            "Classification: logistic regression, decision trees, random forest",
+            "Boosting: GBM, XGBoost, LightGBM, hyperparameter tuning",
+            "Unsupervised learning and feature engineering: K-Means, PCA, scaling, encoding",
+            "End-to-end project and career guidance",
+            "Case studies such as churn prediction, sales forecasting, loan approval, employee attrition, spam detection, house prices, recommendations, customer segmentation"
+          ]
+        },
+        {
+          "title": "Deep Learning",
+          "topics": [
+            "Neural network basics: perceptron, activations, forward/back propagation, gradient descent (lab with TensorFlow/Keras)",
+            "Training deep networks: optimisers, dropout, L2, hyperparameter tuning (MLP on MNIST)",
+            "CNNs for computer vision and transfer learning (CIFAR-10 lab)",
+            "NLP: preprocessing, word embeddings, RNNs and LSTMs (sentiment lab), Transformers and BERT",
+            "Next steps: generative AI (GANs, diffusion, LLMs) and project ideation"
+          ]
+        },
+        {
+          "title": "Time Series Forecasting",
+          "topics": [
+            "Foundations: trend, seasonality, decomposition, ACF/PACF (pandas lab)",
+            "Classical models: naive, moving average, exponential smoothing, stationarity, ARIMA/SARIMA/ARIMAX",
+            "Machine learning for time series: lag and date features, rolling statistics, XGBoost forecasting, time-series cross-validation",
+            "Deep learning for time series: LSTM forecasting with Keras"
+          ]
+        },
+        {
+          "title": "Career support",
+          "topics": [
+            "Certification",
+            "Mentorship from industry leaders",
+            "Placement drives",
+            "Industry-aligned curriculum"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agentic-ai",
+      "name": "Agentic AI and AI Agents",
+      "short_name": "Agentic AI",
+      "tagline": "Build AI agents with LLMs and RAG",
+      "aliases": [
+        "agentic",
+        "ai agents",
+        "agent ai",
+        "genai",
+        "gen ai"
+      ],
+      "track": "AI & GenAI",
+      "fee_inr": 40000,
+      "fee_total_inr": 47200,
+      "duration": "2 months",
+      "hours": "11 modules, one assignment and 3 portfolio projects, all hands-on in notebooks",
+      "brochure": "agentic-ai.pdf",
+      "suited_for": "People with basic Python who want to build real AI applications and agents, not just chat with a model.",
+      "summary": "Generative AI and LLM engineering: RAG, LCEL pipelines, deployment, LangGraph agents, multi-agent systems built in three frameworks, plus optional fine-tuning (LoRA, QLoRA) and MCP. Prerequisite: basic Python.",
+      "modules": [
+        {
+          "title": "1. Foundations",
+          "topics": [
+            "Python classes, objects and Jupyter workflow",
+            "Deep-learning basics and data preparation",
+            "Transformer, Mixture-of-Experts and multimodal concepts (Python, pandas, scikit-learn, TensorFlow/Keras)"
+          ]
+        },
+        {
+          "title": "2. Data modelling with Pydantic",
+          "topics": [
+            "Type-safe data with BaseModel",
+            "Validation rules, nested models",
+            "Structured data for APIs and LLM outputs"
+          ]
+        },
+        {
+          "title": "3. LangChain core: your first RAG app",
+          "topics": [
+            "Loading text, PDF, XML documents",
+            "Splitting documents",
+            "Embeddings and retrieval with FAISS and Chroma (OpenAI, Ollama, HuggingFace)"
+          ]
+        },
+        {
+          "title": "4. Groq, LCEL and deployment",
+          "topics": [
+            "Fast inference with ChatGroq",
+            "LCEL pipelines: prompt | model | parser",
+            "Chat history; serving with FastAPI, LangServe and Streamlit"
+          ]
+        },
+        {
+          "title": "5. Modern LangChain v1 agents",
+          "topics": [
+            "Message-based conversations",
+            "Custom tools and tool-calling loops",
+            "Structured output and middleware (OpenAI, Gemini, Groq)"
+          ]
+        },
+        {
+          "title": "6. LangGraph basics",
+          "topics": [
+            "Graph state, nodes and edges",
+            "Chatbot flows and multi-step state"
+          ]
+        },
+        {
+          "title": "7. LangGraph components and agent patterns",
+          "topics": [
+            "Chains as graph components",
+            "ReAct-style agents, routing, streaming"
+          ]
+        },
+        {
+          "title": "8. Agentic workflow design",
+          "topics": [
+            "Prompt chaining",
+            "Parallelisation",
+            "Routing"
+          ]
+        },
+        {
+          "title": "9. RAG with LangGraph",
+          "topics": [
+            "RAG architectures and vectorless approaches",
+            "Guardrails on inputs and outputs",
+            "Orchestrating retrieval with LangGraph"
+          ]
+        },
+        {
+          "title": "10. Multi-agent systems: one agent team, three frameworks",
+          "topics": [
+            "Sales Analyst + Report Agent pipeline built in LangGraph, Google ADK and the OpenAI Agents SDK (Groq llama-3.1-8b-instant)",
+            "Assignment: multi-PDF research assistant with Chroma and Streamlit"
+          ]
+        },
+        {
+          "title": "11. Add-ons: fine-tuning and MCP (optional)",
+          "topics": [
+            "LoRA adapter fine-tuning of DistilBERT with PEFT",
+            "QLoRA 4-bit fine-tuning of Qwen2.5-0.5B (needs an NVIDIA GPU)",
+            "Model Context Protocol: exposing Python functions as tools with FastMCP"
+          ]
+        },
+        {
+          "title": "Final projects",
+          "topics": [
+            "A. Telecom Customer Intelligence: multi-agent analysis of customer conversations (LangGraph, Streamlit)",
+            "B. AI Business Report Generator: question to chart to findings to optional email (LangChain, Ollama Gemma 3, Matplotlib)",
+            "C. MySQL automation with two agents: English question to safe SQL to downloadable table (Ollama Llama 3.1, SQLAlchemy, PyMySQL)"
+          ]
+        },
+        {
+          "title": "Before you start",
+          "topics": [
+            "Basic Python and willingness to experiment",
+            "Python environment, VS Code, Jupyter",
+            "API keys for Groq / OpenAI / Gemini; Ollama for local models; MySQL for project C; CUDA GPU only for the QLoRA add-on"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "excel-pro",
+      "name": "Excel Pro+",
+      "short_name": "Excel Pro+",
+      "tagline": "Modern Excel: XLOOKUP, Power Query, AI",
+      "aliases": [
+        "excel",
+        "excel pro",
+        "excel plus"
+      ],
+      "track": "Analytics & BI",
+      "fee_inr": 5000,
+      "fee_total_inr": 5700,
+      "duration": "2 day bootcamp",
+      "hours": "one full day",
+      "brochure": "excel-pro.pdf",
+      "suited_for": "Anyone who works with Excel and wants modern functions, automation and dashboards: analysts, managers, finance and operations teams, students.",
+      "summary": "Upgrade your Excel: XLOOKUP and dynamic arrays, LAMBDA, Python in Excel, Power Query, Power Pivot and DAX, AI in Excel, and an end-to-end automated dashboard, in two days.",
+      "modules": [
+        {
+          "title": "1. XLOOKUP and modern functions",
+          "topics": [
+            "XLOOKUP vs VLOOKUP, error handling, approximate and exact match, multiple criteria",
+            "Dynamic functions: FILTER, SORT, UNIQUE",
+            "Nested logic and replacing legacy formulas"
+          ]
+        },
+        {
+          "title": "2. LAMBDA functions",
+          "topics": [
+            "Creating custom functions",
+            "LET for cleaner formulas",
+            "Reusable calculations and custom business logic"
+          ]
+        },
+        {
+          "title": "3. Python in Excel",
+          "topics": [
+            "Running Python formulas inside Excel",
+            "pandas basics: filtering, grouping",
+            "Simple charts; when to use Python vs Excel"
+          ]
+        },
+        {
+          "title": "4. Power Query: data cleaning and automation",
+          "topics": [
+            "Importing from Excel, CSV, web, folders",
+            "Cleaning: duplicates, errors, blanks, split/merge, data types",
+            "Pivot/unpivot, group by, merge and append",
+            "Refresh automation, large datasets (lakhs of rows), folder automation"
+          ]
+        },
+        {
+          "title": "5. Power Pivot: data modelling and reporting",
+          "topics": [
+            "Data model and relationships",
+            "Basic DAX: SUM, COUNT, CALCULATE; KPIs such as sales vs target and growth %",
+            "Measures vs calculated columns, star schema, time-based analysis"
+          ]
+        },
+        {
+          "title": "6. AI in Excel",
+          "topics": [
+            "Analyze Data and Flash Fill",
+            "Copilot / AI assistants, generating formulas with AI",
+            "Data summaries and quick insights for management reporting"
+          ]
+        },
+        {
+          "title": "7. End-to-end automated dashboard",
+          "topics": [
+            "Automate data collection and cleaning",
+            "Interactive KPI dashboards",
+            "Real-time business insights"
+          ]
+        }
+      ]
+    }
+  ]
+}

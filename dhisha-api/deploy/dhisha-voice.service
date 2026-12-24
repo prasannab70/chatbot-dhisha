@@ -1,0 +1,26 @@
+# systemd unit: the LiveKit voice worker (phone calls and the "Talk to Dhisha AI" page). Runs next to dhisha-api.
+#   sudo cp deploy/dhisha-voice.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now dhisha-voice
+#   sudo journalctl -u dhisha-voice -f        (live log: "incoming call ...", "heard ...", "reply ...")
+[Unit]
+Description=Dhisha voice worker (LiveKit agent "dhisha")
+After=network-online.target mysql.service dhisha-api.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=dhisha
+Group=dhisha
+WorkingDirectory=/opt/dhisha/dhisha-api
+EnvironmentFile=/opt/dhisha/dhisha-api/.env
+ExecStart=/opt/dhisha/dhisha-api/venv/bin/python -m app.voice_worker start
+Restart=always
+RestartSec=5
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/opt/dhisha/dhisha-api/data
+
+[Install]
+WantedBy=multi-user.target
